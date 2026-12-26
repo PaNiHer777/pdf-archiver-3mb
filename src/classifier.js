@@ -1,9 +1,8 @@
 /**
- * Automatic page complexity classifier (Precision > Recall).
- * Analyzes a fast low-resolution render of a page:
- * - Blank / background pages -> 'low'
- * - Sparse pages (covers, large text, simple graphics) -> 'medium'
- * - Dense text, small print, tables, photos, codes -> 'high' (safe default)
+ * Conservative page complexity classifier (Precision > Recall).
+ * Keeps every page with any meaningful content (text, tables, photos, stamps,
+ * small markings) at 'high' by default, and only demotes truly blank/empty
+ * pages to 'low'. Users can still adjust any page manually in the UI.
  */
 
 export function classifyCanvas(canvas) {
@@ -18,7 +17,6 @@ export function classifyCanvas(canvas) {
   let nonWhiteCount = 0;
   let edgeCount = 0;
 
-  // Compute luminance and horizontal/vertical contrast on every pixel.
   const lum = new Uint8Array(totalPixels);
   for (let i = 0, p = 0; i < totalPixels; i++, p += 4) {
     const r = data[p];
@@ -29,7 +27,7 @@ export function classifyCanvas(canvas) {
     const maxC = Math.max(r, g, b);
     const minC = Math.min(r, g, b);
     const sat = maxC - minC;
-    if (y < 235 || sat > 22) {
+    if (y < 235 || sat > 20) {
       nonWhiteCount++;
     }
   }
@@ -40,7 +38,7 @@ export function classifyCanvas(canvas) {
       const idx = rowOffset + x;
       const dx = Math.abs(lum[idx] - lum[idx + 1]);
       const dy = Math.abs(lum[idx] - lum[idx + width]);
-      if (dx > 28 || dy > 28) {
+      if (dx > 26 || dy > 26) {
         edgeCount++;
       }
     }
@@ -49,12 +47,11 @@ export function classifyCanvas(canvas) {
   const nonWhiteRatio = nonWhiteCount / totalPixels;
   const edgeDensity = edgeCount / totalPixels;
 
-  // Precision > Recall: only demote when clearly blank or clearly sparse.
+  // Only truly blank / solid-background pages are auto-assigned to 'low'.
+  // Any page with text, photos, stamps, or markings stays 'high'.
   let tier = 'high';
-  if (nonWhiteRatio < 0.008 && edgeDensity < 0.005) {
+  if (nonWhiteRatio < 0.006 && edgeDensity < 0.004) {
     tier = 'low';
-  } else if (edgeDensity < 0.022 && nonWhiteRatio < 0.16) {
-    tier = 'medium';
   }
 
   return {
