@@ -14,10 +14,12 @@ const state = {
   isProcessingQueue: false,
   activeTiersItemId: null,
   draftTiers: {},
-  gridSize: 'large',
-  zoomPage: {
+  gridSize: 'large', // 'single' | 'large' | 'medium' | 'small'
+  singlePage: {
     page: 1,
     totalPages: 1,
+    zoomed: false,
+    cache: new Map(), // `${itemId}:${page}` -> dataUrl
   },
   preview: {
     itemId: null,
@@ -44,20 +46,22 @@ const clearAllBtn = document.getElementById('clearAllBtn');
 // Tiers Modal
 const tiersModal = document.getElementById('tiersModal');
 const tiersGrid = document.getElementById('tiersGrid');
+const tiersSummaryStats = document.getElementById('tiersSummaryStats');
 const sizeButtons = Array.from(document.querySelectorAll('.size-btn'));
 const setAllHighBtn = document.getElementById('setAllHighBtn');
 const resetAutoTiersBtn = document.getElementById('resetAutoTiersBtn');
 const applyTiersBtn = document.getElementById('applyTiersBtn');
 
-// Original Page Zoom Modal
-const pageZoomModal = document.getElementById('pageZoomModal');
-const pageZoomSubtitle = document.getElementById('pageZoomSubtitle');
-const zoomPrevBtn = document.getElementById('zoomPrevBtn');
-const zoomNextBtn = document.getElementById('zoomNextBtn');
-const zoomPageLabel = document.getElementById('zoomPageLabel');
-const zoomTierButtons = Array.from(document.querySelectorAll('[data-zoom-tier]'));
-const zoomLoading = document.getElementById('zoomLoading');
-const zoomImage = document.getElementById('zoomImage');
+// Single-Page Master-Detail View inside Tiers Modal
+const singlePageView = document.getElementById('singlePageView');
+const singleSidebar = document.getElementById('singleSidebar');
+const singlePrevBtn = document.getElementById('singlePrevBtn');
+const singleNextBtn = document.getElementById('singleNextBtn');
+const singlePageLabel = document.getElementById('singlePageLabel');
+const singleTierButtons = Array.from(document.querySelectorAll('[data-single-tier]'));
+const singleZoomToggleBtn = document.getElementById('singleZoomToggleBtn');
+const singleLoading = document.getElementById('singleLoading');
+const singleImage = document.getElementById('singleImage');
 
 // Preview Modal
 const previewModal = document.getElementById('previewModal');
@@ -400,8 +404,45 @@ function openTiersModal(itemId) {
 
   state.activeTiersItemId = itemId;
   state.draftTiers = { ...item.tiersByPage };
-  renderTiersGrid(item);
+  state.singlePage.page = 1;
+  state.singlePage.totalPages = item.pageCount || item.pages.length;
+  state.singlePage.zoomed = false;
+  singleImage.classList.remove('zoomed');
+  singleZoomToggleBtn.textContent = 'Увеличить 100%';
+
+  renderTiersView(item);
   tiersModal.classList.remove('hidden');
+}
+
+function updateTiersStats(item) {
+  let high = 0;
+  let medium = 0;
+  let low = 0;
+  for (const pg of item.pages) {
+    const t = state.draftTiers[pg.pageNumber] || 'high';
+    if (t === 'high') high++;
+    else if (t === 'medium') medium++;
+    else low++;
+  }
+  tiersSummaryStats.textContent = `Стр.: ${item.pages.length} · Выс: ${high} · Сред: ${medium} · Низк: ${low}`;
+}
+
+function renderTiersView(item) {
+  updateTiersStats(item);
+  sizeButtons.forEach((b) =>
+    b.classList.toggle('active', b.dataset.gridSize === state.gridSize)
+  );
+
+  if (state.gridSize === 'single') {
+    tiersGrid.classList.add('hidden');
+    singlePageView.classList.remove('hidden');
+    renderSingleSidebar(item);
+    loadSinglePage(item);
+  } else {
+    singlePageView.classList.add('hidden');
+    tiersGrid.classList.remove('hidden');
+    renderTiersGrid(item);
+  }
 }
 
 function renderTiersGrid(item) {
@@ -411,7 +452,7 @@ function renderTiersGrid(item) {
       const tier = state.draftTiers[pg.pageNumber] || 'high';
       return `
         <div class="page-card" data-page="${pg.pageNumber}" data-tier="${tier}">
-          <div class="page-thumb-wrap" data-zoom-page="${pg.pageNumber}" role="button" tabindex="0" title="Нажмите, чтобы увеличить страницу">
+          <div class="page-thumb-wrap" data-zoom-page="${pg.pageNumber}" role="button" tabindex="0" title="Открыть страницу крупно">
             <span class="page-num-tag">Стр. ${pg.pageNumber}</span>
             <img src="${pg.thumbUrl}" alt="Страница ${pg.pageNumber}" loading="lazy" />
             <span class="page-zoom-hint">🔍 Увеличить</span>
@@ -427,46 +468,66 @@ function renderTiersGrid(item) {
     .join('');
 }
 
-async function openPageZoomModal(pageNum) {
-  const item = getItem(state.activeTiersItemId);
-  if (!item) return;
+function renderSingleSidebar(item) {
+  singleSidebar.innerHTML = item.pages
+    .map((pg) => {
+      const tier = state.draftTiers[pg.pageNumber] || 'high';
+      const isActive = pg.pageNumber === state.singlePage.page;
+      return `
+        <div class="sidebar-thumb ${isActive ? 'active' : ''}" data-sidebar-page="${pg.pageNumber}" role="button" tabindex="0">
+          <img src="${pg.thumbUrl}" alt="Страница ${pg.pageNumber}" loading="lazy" />
+          <div class="sidebar-thumb-meta">
+            <span>Стр. ${pg.pageNumber}</span>
+            <span class="tier-dot tier-dot-${tier}" title="${TIER_LABELS[tier]}"></span>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
 
-  state.zoomPage = {
-    page: pageNum,
-    totalPages: item.pageCount || item.pages.length,
-  };
-  pageZoomSubtitle.textContent = item.file.name;
-  pageZoomModal.classList.remove('hidden');
-  await loadZoomPage();
+  const activeEl = singleSidebar.querySelector('.sidebar-thumb.active');
+  if (activeEl) {
+    activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
 }
 
-function updateZoomTierButtons() {
-  const currentTier = state.draftTiers[state.zoomPage.page] || 'high';
-  zoomTierButtons.forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.zoomTier === currentTier);
+function updateSingleTierButtons() {
+  const currentTier = state.draftTiers[state.singlePage.page] || 'high';
+  singleTierButtons.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.singleTier === currentTier);
   });
 }
 
-async function loadZoomPage() {
-  const item = getItem(state.activeTiersItemId);
-  if (!item) return;
+async function loadSinglePage(item) {
+  const pageNum = state.singlePage.page;
+  singlePrevBtn.disabled = pageNum <= 1;
+  singleNextBtn.disabled = pageNum >= state.singlePage.totalPages;
+  singlePageLabel.textContent = `Стр. ${pageNum} из ${state.singlePage.totalPages}`;
+  updateSingleTierButtons();
 
-  zoomLoading.classList.remove('hidden');
-  zoomImage.classList.add('hidden');
-  zoomPrevBtn.disabled = state.zoomPage.page <= 1;
-  zoomNextBtn.disabled = state.zoomPage.page >= state.zoomPage.totalPages;
-  zoomPageLabel.textContent = `Стр. ${state.zoomPage.page} из ${state.zoomPage.totalPages}`;
-  updateZoomTierButtons();
-
-  try {
-    const rendered = await renderOriginalPageZoom(item.file, state.zoomPage.page, 180);
-    zoomImage.src = rendered.dataUrl;
-    zoomImage.classList.remove('hidden');
-  } catch (err) {
-    zoomLoading.textContent = `Не удалось отрисовать страницу: ${err?.message || err}`;
+  const cacheKey = `${item.id}:${pageNum}`;
+  if (state.singlePage.cache.has(cacheKey)) {
+    singleLoading.classList.add('hidden');
+    singleImage.src = state.singlePage.cache.get(cacheKey);
+    singleImage.classList.remove('hidden');
     return;
   }
-  zoomLoading.classList.add('hidden');
+
+  singleLoading.textContent = 'Загрузка страницы…';
+  singleLoading.classList.remove('hidden');
+  singleImage.classList.add('hidden');
+
+  try {
+    const rendered = await renderOriginalPageZoom(item.file, pageNum, 180);
+    state.singlePage.cache.set(cacheKey, rendered.dataUrl);
+    if (state.activeTiersItemId === item.id && state.singlePage.page === pageNum) {
+      singleImage.src = rendered.dataUrl;
+      singleImage.classList.remove('hidden');
+      singleLoading.classList.add('hidden');
+    }
+  } catch (err) {
+    singleLoading.textContent = `Не удалось отрисовать страницу: ${err?.message || err}`;
+  }
 }
 
 // --- Modal: Visual Preview ---
@@ -621,9 +682,8 @@ downloadZipBtn.addEventListener('click', async () => {
 sizeButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
     state.gridSize = btn.dataset.gridSize || 'large';
-    sizeButtons.forEach((b) => b.classList.toggle('active', b === btn));
     const item = getItem(state.activeTiersItemId);
-    if (item) renderTiersGrid(item);
+    if (item) renderTiersView(item);
   });
 });
 
@@ -635,6 +695,7 @@ tiersGrid.addEventListener('click', (e) => {
     const item = getItem(state.activeTiersItemId);
     if (!item) return;
     state.draftTiers[pageNum] = tier;
+    updateTiersStats(item);
     renderTiersGrid(item);
     return;
   }
@@ -642,33 +703,58 @@ tiersGrid.addEventListener('click', (e) => {
   const thumbWrap = e.target.closest('[data-zoom-page]');
   if (thumbWrap) {
     const pageNum = Number(thumbWrap.dataset.zoomPage);
-    openPageZoomModal(pageNum);
+    const item = getItem(state.activeTiersItemId);
+    if (!item) return;
+    state.singlePage.page = pageNum;
+    state.gridSize = 'single';
+    renderTiersView(item);
   }
 });
 
-// Original Page Zoom modal events
-zoomPrevBtn.addEventListener('click', async () => {
-  if (state.zoomPage.page > 1) {
-    state.zoomPage.page--;
-    await loadZoomPage();
-  }
+// Single-page inspector events
+singleSidebar.addEventListener('click', (e) => {
+  const thumb = e.target.closest('[data-sidebar-page]');
+  if (!thumb) return;
+  const item = getItem(state.activeTiersItemId);
+  if (!item) return;
+  state.singlePage.page = Number(thumb.dataset.sidebarPage);
+  renderSingleSidebar(item);
+  loadSinglePage(item);
 });
 
-zoomNextBtn.addEventListener('click', async () => {
-  if (state.zoomPage.page < state.zoomPage.totalPages) {
-    state.zoomPage.page++;
-    await loadZoomPage();
-  }
+singlePrevBtn.addEventListener('click', () => {
+  const item = getItem(state.activeTiersItemId);
+  if (!item || state.singlePage.page <= 1) return;
+  state.singlePage.page--;
+  renderSingleSidebar(item);
+  loadSinglePage(item);
 });
 
-zoomTierButtons.forEach((btn) => {
+singleNextBtn.addEventListener('click', () => {
+  const item = getItem(state.activeTiersItemId);
+  if (!item || state.singlePage.page >= state.singlePage.totalPages) return;
+  state.singlePage.page++;
+  renderSingleSidebar(item);
+  loadSinglePage(item);
+});
+
+singleTierButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
     const item = getItem(state.activeTiersItemId);
     if (!item) return;
-    state.draftTiers[state.zoomPage.page] = btn.dataset.zoomTier;
-    updateZoomTierButtons();
-    renderTiersGrid(item);
+    state.draftTiers[state.singlePage.page] = btn.dataset.singleTier;
+    updateTiersStats(item);
+    updateSingleTierButtons();
+    renderSingleSidebar(item);
   });
+});
+
+singleZoomToggleBtn.addEventListener('click', () => {
+  state.singlePage.zoomed = !state.singlePage.zoomed;
+  singleImage.classList.toggle('zoomed', state.singlePage.zoomed);
+  singleZoomToggleBtn.textContent = state.singlePage.zoomed
+    ? 'По высоте окна'
+    : 'Увеличить 100%';
 });
 
 setAllHighBtn.addEventListener('click', () => {
@@ -677,7 +763,7 @@ setAllHighBtn.addEventListener('click', () => {
   for (const pg of item.pages) {
     state.draftTiers[pg.pageNumber] = 'high';
   }
-  renderTiersGrid(item);
+  renderTiersView(item);
 });
 
 resetAutoTiersBtn.addEventListener('click', () => {
@@ -686,7 +772,7 @@ resetAutoTiersBtn.addEventListener('click', () => {
   for (const pg of item.pages) {
     state.draftTiers[pg.pageNumber] = pg.autoTier;
   }
-  renderTiersGrid(item);
+  renderTiersView(item);
 });
 
 applyTiersBtn.addEventListener('click', async () => {
@@ -747,11 +833,31 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (!pageZoomModal.classList.contains('hidden')) {
-      closeModal('pageZoomModal');
-    } else {
-      closeModal('tiersModal');
-      closeModal('previewModal');
+    closeModal('tiersModal');
+    closeModal('previewModal');
+    return;
+  }
+
+  // Keyboard shortcuts inside Single-Page inspector
+  if (!tiersModal.classList.contains('hidden') && state.gridSize === 'single') {
+    const item = getItem(state.activeTiersItemId);
+    if (!item) return;
+    if (e.key === 'ArrowLeft' && state.singlePage.page > 1) {
+      e.preventDefault();
+      state.singlePage.page--;
+      renderSingleSidebar(item);
+      loadSinglePage(item);
+    } else if (e.key === 'ArrowRight' && state.singlePage.page < state.singlePage.totalPages) {
+      e.preventDefault();
+      state.singlePage.page++;
+      renderSingleSidebar(item);
+      loadSinglePage(item);
+    } else if (e.key === '1' || e.key === '2' || e.key === '3') {
+      const map = { '1': 'high', '2': 'medium', '3': 'low' };
+      state.draftTiers[state.singlePage.page] = map[e.key];
+      updateTiersStats(item);
+      updateSingleTierButtons();
+      renderSingleSidebar(item);
     }
   }
 });
