@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Архиватор PDF до 3 МБ</title>
+    <meta
+      name="description"
+      content="Бесплатное сжатие PDF-документов до 3 МБ прямо в браузере. Все страницы и порядок сохраняются, файлы не загружаются на сервер."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <script
+      defer
+      src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"
+    ></script>
+    <script
+      defer
+      src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"
+    ></script>
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="hero">
+        <div class="privacy-pill" aria-label="Приватность обработки">
+          <span class="dot" aria-hidden="true"></span>
+          100% локально в браузере — файлы не отправляются на сервер
+        </div>
+        <h1>Архиватор PDF до 3 МБ</h1>
+        <p class="subtitle">
+          Сжатие одного или нескольких PDF-документов до заданного размера с сохранением
+          количества страниц, порядка и читаемости текста.
+        </p>
+      </header>
+
+      <main class="main-card">
+        <!-- Settings bar -->
+        <section class="settings-bar" aria-label="Настройки сжатия">
+          <div class="limit-group">
+            <span class="setting-label">Целевой размер:</span>
+            <div class="preset-pills" role="group" aria-label="Быстрый выбор лимита">
+              <button type="button" class="pill-btn" data-max-bytes="1950000">
+                До 2 МБ <small>(1,95)</small>
+              </button>
+              <button
+                type="button"
+                class="pill-btn active"
+                data-max-bytes="2900000"
+              >
+                До 3 МБ <small>(2,90)</small>
+              </button>
+              <button type="button" class="pill-btn" data-max-bytes="4900000">
+                До 5 МБ <small>(4,90)</small>
+              </button>
+            </div>
+            <label class="custom-limit">
+              <span>Свой (МБ):</span>
+              <input
+                id="customLimitInput"
+                type="number"
+                min="0.3"
+                max="50"
+                step="0.1"
+                value="2.9"
+                aria-label="Свой лимит в мегабайтах"
+              />
+            </label>
+          </div>
+
+          <label class="toggle-option">
+            <input id="forceCompressCheckbox" type="checkbox" />
+            <span>Сжимать даже файлы, которые уже меньше лимита</span>
+          </label>
+        </section>
+
+        <!-- Dropzone -->
+        <section
+          id="dropzone"
+          class="dropzone"
+          tabindex="0"
+          role="button"
+          aria-label="Загрузить PDF-файлы"
+        >
+          <input
+            id="fileInput"
+            type="file"
+            accept=".pdf,application/pdf"
+            multiple
+            hidden
+          />
+          <div class="dropzone-icon" aria-hidden="true">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <polyline
+                points="14 2 14 8 20 8"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M12 18v-6m0 0-2.5 2.5M12 12l2.5 2.5"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </div>
+          <div class="dropzone-title">Перетащите PDF-файлы сюда или нажмите для выбора</div>
+          <div class="dropzone-hint">
+            Можно выбрать сразу несколько документов. Оригиналы не изменяются.
+          </div>
+        </section>
+
+        <!-- Batch actions & Summary -->
+        <section id="resultsSection" class="results-section hidden" aria-live="polite">
+          <div class="results-header">
+            <div class="results-title-wrap">
+              <h2>Документы</h2>
+              <span id="summaryCounter" class="summary-counter"></span>
+            </div>
+            <div class="batch-actions">
+              <button id="downloadZipBtn" type="button" class="btn btn-primary hidden">
+                Скачать все (ZIP)
+              </button>
+              <button id="clearAllBtn" type="button" class="btn btn-ghost">
+                Очистить список
+              </button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="results-table">
+              <thead>
+                <tr>
+                  <th>Файл</th>
+                  <th>Страниц</th>
+                  <th>Было → Стало</th>
+                  <th>Статус</th>
+                  <th class="actions-col">Действия</th>
+                </tr>
+              </thead>
+              <tbody id="resultsBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- How it works -->
+        <section class="info-grid" aria-label="Особенности работы">
+          <div class="info-item">
+            <h3>Умный подбор пресетов</h3>
+            <p>
+              6 ступеней качества: сервис подбирает максимальную чёткость, при которой документ
+              укладывается в целевой размер.
+            </p>
+          </div>
+          <div class="info-item">
+            <h3>3 уровня для страниц</h3>
+            <p>
+              Плотный текст и фото получают высокий приоритет, а пустые и фоновые страницы
+              сжимаются сильнее. Уровень любой страницы можно изменить вручную.
+            </p>
+          </div>
+          <div class="info-item">
+            <h3>Без потерь структуры</h3>
+            <p>
+              Число, порядок и ориентация страниц всегда сохраняются на 100%. Если документ
+              невозможно ужать без потери читаемости — сервис честно сообщит минимальный вес.
+            </p>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        Архиватор PDF до 3 МБ · Работает полностью локально в вашем браузере
+      </footer>
+    </div>
+
+    <!-- Modal: Page Tiers (Contact Sheet) -->
+    <div id="tiersModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="tiersModalTitle">
+      <div class="modal-backdrop" data-close-modal="tiersModal"></div>
+      <div class="modal-dialog modal-large">
+        <div class="modal-header">
+          <div>
+            <h3 id="tiersModalTitle">Настройка качества страниц</h3>
+            <p class="modal-subtitle">
+              Нажмите на страницу, чтобы переключить её приоритет: Высокое → Среднее → Низкое.
+            </p>
+          </div>
+          <button type="button" class="icon-close" data-close-modal="tiersModal" aria-label="Закрыть">✕</button>
+        </div>
+        <div class="modal-toolbar">
+          <div class="tier-legend">
+            <span class="tier-badge tier-high">Высокое</span> — мелкий текст, таблицы, фото
+            <span class="tier-badge tier-medium">Среднее</span> — крупный текст, штампы
+            <span class="tier-badge tier-low">Низкое</span> — пустые/фоновые
+          </div>
+          <div class="toolbar-btns">
+            <button id="setAllHighBtn" type="button" class="btn btn-sm btn-ghost">Все в «Высокое»</button>
+            <button id="resetAutoTiersBtn" type="button" class="btn btn-sm btn-ghost">Авто-подбор</button>
+          </div>
+        </div>
+        <div id="tiersGrid" class="tiers-grid"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="tiersModal">Отмена</button>
+          <button id="applyTiersBtn" type="button" class="btn btn-primary">
+            Пересжать с этими уровнями
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Visual Readability Preview -->
+    <div id="previewModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="previewModalTitle">
+      <div class="modal-backdrop" data-close-modal="previewModal"></div>
+      <div class="modal-dialog modal-large">
+        <div class="modal-header">
+          <div>
+            <h3 id="previewModalTitle">Проверка читаемости</h3>
+            <p id="previewModalSubtitle" class="modal-subtitle"></p>
+          </div>
+          <button type="button" class="icon-close" data-close-modal="previewModal" aria-label="Закрыть">✕</button>
+        </div>
+        <div class="modal-toolbar preview-toolbar">
+          <div class="preview-nav">
+            <button id="prevPageBtn" type="button" class="btn btn-sm btn-ghost">← Назад</button>
+            <span id="previewPageLabel" class="preview-page-label">Стр. 1 из 1</span>
+            <button id="nextPageBtn" type="button" class="btn btn-sm btn-ghost">Вперёд →</button>
+          </div>
+          <div class="preview-actions">
+            <button id="toggleZoomBtn" type="button" class="btn btn-sm btn-ghost">Увеличить 100%</button>
+            <button id="boostPageBtn" type="button" class="btn btn-sm btn-secondary">
+              Повысить качество этой страницы и пересжать
+            </button>
+          </div>
+        </div>
+        <div id="previewCanvasWrap" class="preview-body">
+          <div id="previewLoading" class="preview-loading">Рендеринг страницы…</div>
+          <img id="previewImage" class="preview-img hidden" alt="Предпросмотр сжатой страницы" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="previewModal">Закрыть</button>
+          <button id="previewDownloadBtn" type="button" class="btn btn-primary">Скачать PDF</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>
