@@ -166,8 +166,8 @@ export async function inspectPdf(file, maxBytes = DEFAULT_MAX_BYTES, onProgress 
 
       const page = await doc.getPage(p);
       const vp1 = page.getViewport({ scale: 1.0 });
-      const thumbScale = Math.min(220 / Math.max(vp1.width, 1), 300 / Math.max(vp1.height, 1));
-      const vp = page.getViewport({ scale: Math.max(thumbScale, 0.1) });
+      const thumbScale = Math.min(560 / Math.max(vp1.width, 1), 780 / Math.max(vp1.height, 1));
+      const vp = page.getViewport({ scale: Math.max(thumbScale, 0.2) });
 
       const canvas = createCanvas(vp.width, vp.height);
       const ctx = canvas.getContext('2d', { alpha: false });
@@ -178,7 +178,7 @@ export async function inspectPdf(file, maxBytes = DEFAULT_MAX_BYTES, onProgress 
       page.cleanup();
 
       const analysis = classifyCanvas(canvas);
-      const thumbUrl = canvas.toDataURL('image/jpeg', 0.72);
+      const thumbUrl = canvas.toDataURL('image/jpeg', 0.84);
       canvas.width = 0;
       canvas.height = 0;
 
@@ -481,4 +481,13 @@ export async function renderPreviewPage(pdfBytes, pageNumber1Based, dpi = 160) {
   } finally {
     await doc.destroy();
   }
+}
+
+/**
+ * Render a specific 1-based page from the original uploaded File at high clarity
+ * for zoomed inspection in the page-tier selector.
+ */
+export async function renderOriginalPageZoom(file, pageNumber1Based, dpi = 180) {
+  const buf = await file.arrayBuffer();
+  return renderPreviewPage(new Uint8Array(buf), pageNumber1Based, dpi);
 }
