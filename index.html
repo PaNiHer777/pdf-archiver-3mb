@@ -8,7 +8,7 @@
       name="description"
       content="Бесплатное сжатие PDF-документов до 3 МБ прямо в браузере. Все страницы и порядок сохраняются, файлы не загружаются на сервер."
     />
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css?v=3" />
     <script
       defer
       src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"
@@ -182,7 +182,7 @@
       </footer>
     </div>
 
-    <!-- Modal: Page Tiers (Contact Sheet) -->
+    <!-- Modal: Page Tiers (Contact Sheet + Single-Page Inspector) -->
     <div id="tiersModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="tiersModalTitle">
       <div class="modal-backdrop" data-close-modal="tiersModal"></div>
       <div class="modal-dialog modal-xl">
@@ -190,63 +190,59 @@
           <div>
             <h3 id="tiersModalTitle">Настройка качества страниц</h3>
             <p class="modal-subtitle">
-              Нажмите на изображение страницы, чтобы открыть её крупно. Качество выбирается кнопками под каждой страницей.
+              Нажмите на изображение страницы, чтобы рассмотреть её крупно в режиме «По одной». Качество выбирается кнопками под каждой страницей.
             </p>
           </div>
           <button type="button" class="icon-close" data-close-modal="tiersModal" aria-label="Закрыть">✕</button>
         </div>
         <div class="modal-toolbar">
-          <div class="size-switcher" role="group" aria-label="Размер превью страниц">
-            <span>Размер превью:</span>
+          <div class="size-switcher" role="group" aria-label="Режим просмотра страниц">
+            <span>Вид:</span>
+            <button type="button" class="btn btn-sm btn-ghost size-btn" data-grid-size="single">По одной</button>
             <button type="button" class="btn btn-sm btn-ghost size-btn active" data-grid-size="large">Крупно</button>
             <button type="button" class="btn btn-sm btn-ghost size-btn" data-grid-size="medium">Средне</button>
             <button type="button" class="btn btn-sm btn-ghost size-btn" data-grid-size="small">Компактно</button>
           </div>
+          <div id="tiersSummaryStats" class="tiers-stats" aria-live="polite"></div>
           <div class="toolbar-btns">
             <button id="setAllHighBtn" type="button" class="btn btn-sm btn-ghost">Все в «Высокое»</button>
             <button id="resetAutoTiersBtn" type="button" class="btn btn-sm btn-ghost">Авто-подбор</button>
           </div>
         </div>
+
+        <!-- Grid view (Крупно / Средне / Компактно) -->
         <div id="tiersGrid" class="tiers-grid grid-large"></div>
+
+        <!-- Single-page master-detail view (По одной) -->
+        <div id="singlePageView" class="single-view hidden">
+          <aside id="singleSidebar" class="single-sidebar" aria-label="Список страниц"></aside>
+          <div class="single-main">
+            <div class="single-controls">
+              <div class="preview-nav">
+                <button id="singlePrevBtn" type="button" class="btn btn-sm btn-ghost">← Назад</button>
+                <span id="singlePageLabel" class="preview-page-label">Стр. 1 из 1</span>
+                <button id="singleNextBtn" type="button" class="btn btn-sm btn-ghost">Вперёд →</button>
+              </div>
+              <div class="zoom-tier-controls" role="group" aria-label="Качество текущей страницы">
+                <span>Качество:</span>
+                <button type="button" class="tier-pick-btn" data-single-tier="high">Высокое (1)</button>
+                <button type="button" class="tier-pick-btn" data-single-tier="medium">Среднее (2)</button>
+                <button type="button" class="tier-pick-btn" data-single-tier="low">Низкое (3)</button>
+              </div>
+              <button id="singleZoomToggleBtn" type="button" class="btn btn-sm btn-ghost">Увеличить 100%</button>
+            </div>
+            <div class="single-stage">
+              <div id="singleLoading" class="preview-loading">Загрузка страницы…</div>
+              <img id="singleImage" class="preview-img hidden" alt="Крупный просмотр страницы" />
+            </div>
+          </div>
+        </div>
+
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost" data-close-modal="tiersModal">Отмена</button>
           <button id="applyTiersBtn" type="button" class="btn btn-primary">
             Пересжать с этими уровнями
           </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Modal: Full-Size Original Page Zoom (from Contact Sheet) -->
-    <div id="pageZoomModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pageZoomTitle">
-      <div class="modal-backdrop" data-close-modal="pageZoomModal"></div>
-      <div class="modal-dialog modal-xl">
-        <div class="modal-header">
-          <div>
-            <h3 id="pageZoomTitle">Просмотр страницы</h3>
-            <p id="pageZoomSubtitle" class="modal-subtitle"></p>
-          </div>
-          <button type="button" class="icon-close" data-close-modal="pageZoomModal" aria-label="Закрыть">✕</button>
-        </div>
-        <div class="modal-toolbar preview-toolbar">
-          <div class="preview-nav">
-            <button id="zoomPrevBtn" type="button" class="btn btn-sm btn-ghost">← Назад</button>
-            <span id="zoomPageLabel" class="preview-page-label">Стр. 1 из 1</span>
-            <button id="zoomNextBtn" type="button" class="btn btn-sm btn-ghost">Вперёд →</button>
-          </div>
-          <div class="zoom-tier-controls" role="group" aria-label="Уровень качества этой страницы">
-            <span>Качество этой страницы:</span>
-            <button type="button" class="tier-pick-btn" data-zoom-tier="high">Высокое</button>
-            <button type="button" class="tier-pick-btn" data-zoom-tier="medium">Среднее</button>
-            <button type="button" class="tier-pick-btn" data-zoom-tier="low">Низкое</button>
-          </div>
-        </div>
-        <div class="preview-body">
-          <div id="zoomLoading" class="preview-loading">Загрузка страницы…</div>
-          <img id="zoomImage" class="preview-img hidden" alt="Увеличенная страница" />
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-primary" data-close-modal="pageZoomModal">Вернуться к списку страниц</button>
         </div>
       </div>
     </div>
@@ -286,6 +282,6 @@
       </div>
     </div>
 
-    <script type="module" src="./src/app.js"></script>
+    <script type="module" src="./src/app.js?v=3"></script>
   </body>
 </html>
